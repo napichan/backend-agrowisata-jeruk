@@ -3,22 +3,21 @@ import cors from "cors";
 import dotenv from "dotenv";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { RowDataPacket, ResultSetHeader } from "mysql2";
 import { db } from "./db.js";
 import { prisma } from "./prisma.js";
+import {
+  JWT_SECRET,
+  TOKEN_TTL_SECONDS,
+  hashToken,
+} from "./config/auth.config.js";
+import { authenticateToken } from "./middlewares/auth.middleware.js";
 
 dotenv.config();
 
 const app = express();
 const PORT = Number(process.env.PORT || 5000);
-const JWT_SECRET: string = process.env.JWT_SECRET ?? "";
-
-if (JWT_SECRET.length < 32) {
-  throw new Error("JWT_SECRET wajib diisi dengan secret minimal 32 karakter.");
-}
-
-const TOKEN_TTL_SECONDS = 2 * 60 * 60;
 
 app.use(cors());
 app.use(express.json());
@@ -30,10 +29,6 @@ type AdminRow = RowDataPacket & {
   password: string;
   role: "admin" | "user";
   status: "active" | "inactive" | "blocked";
-};
-
-type SessionRow = RowDataPacket & {
-  id: number;
 };
 
 type ManagedUserRow = RowDataPacket & {
@@ -50,99 +45,8 @@ type CountRow = RowDataPacket & {
   total: number;
 };
 
-function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
-}
+// Cek backend
 
-// Middleware autentikasi token dan validasi admin aktif
-async function authenticateToken(
-  req: express.Request,
-  res: express.Response,
-  next: express.NextFunction,
-) {
-  const authorization = req.headers.authorization;
-  const [scheme, token] = authorization?.split(" ") ?? [];
-
-  if (scheme !== "Bearer" || !token) {
-    return res.status(401).json({
-      message: "Token autentikasi diperlukan.",
-    });
-  }
-
-  try {
-    const payload = jwt.verify(token, JWT_SECRET, {
-      algorithms: ["HS256"],
-    }) as jwt.JwtPayload;
-
-    if (
-      typeof payload.sub !== "string" ||
-      typeof payload.jti !== "string"
-    ) {
-      return res.status(401).json({
-        message: "Token tidak valid.",
-      });
-    }
-
-    const adminId = Number(payload.sub);
-
-    if (!Number.isSafeInteger(adminId) || adminId <= 0) {
-      return res.status(401).json({
-        message: "Token tidak valid.",
-      });
-    }
-
-    const [sessions] = await db.execute<SessionRow[]>(
-      `SELECT id
-       FROM admin_sessions
-       WHERE user_id = ?
-         AND token_hash = ?
-         AND expires_at > UTC_TIMESTAMP()
-       LIMIT 1`,
-      [adminId, hashToken(token)],
-    );
-
-    if (sessions.length === 0) {
-      return res.status(401).json({
-        message: "Token sudah tidak berlaku. Silakan login kembali.",
-      });
-    }
-
-    const admin = await prisma.users.findUnique({
-      where: { id: adminId },
-      select: {
-        id: true,
-        role: true,
-        status: true,
-      },
-    });
-
-    if (
-      !admin ||
-      admin.role !== "admin" ||
-      admin.status !== "active"
-    ) {
-      return res.status(403).json({
-        message: "Akun tidak memiliki akses admin aktif.",
-      });
-    }
-
-    res.locals.adminId = adminId;
-    res.locals.token = token;
-
-    return next();
-  } catch (error) {
-    if (error instanceof jwt.JsonWebTokenError) {
-      return res.status(401).json({
-        message: "Token tidak valid atau sudah kedaluwarsa.",
-      });
-    }
-
-    console.error("Validasi token gagal:", error);
-    return res.status(500).json({
-      message: "Terjadi kesalahan pada server.",
-    });
-  }
-}
 
 // Cek backend
 app.get("/", (_req, res) => {
