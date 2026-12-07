@@ -2,5 +2,26 @@
 node_modules/
 dist/
 .env
+.env.*
+!.env.example
 
+# File hasil kompilasi TypeScript
+src/**/*.js
+src/**/*.d.ts
+src/**/*.js.map
+src/**/*.d.ts.map
+
+# File konfigurasi Prisma hasil kompilasi
+/prisma.config.js
+/prisma.config.d.ts
+/prisma.config.js.map
+/prisma.config.d.ts.map
+
+# File unggahan pengguna
+uploads/
+
+# File backup lokal
+src/**/*.before-auth-extraction
+
+# Prisma generated
 /src/generated/prisma
