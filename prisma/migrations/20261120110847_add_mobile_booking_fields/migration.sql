@@ -1,0 +1,9 @@
+-- AlterTable
+ALTER TABLE `bookings` ADD COLUMN `adult_count` INTEGER UNSIGNED NOT NULL DEFAULT 1,
+    ADD COLUMN `child_count` INTEGER UNSIGNED NOT NULL DEFAULT 0,
+    ADD COLUMN `contact_name` VARCHAR(100) NULL,
+    ADD COLUMN `contact_phone` VARCHAR(20) NULL,
+    ADD COLUMN `session` VARCHAR(20) NULL;
+
+-- AlterTable
+ALTER TABLE `users` ADD COLUMN `phone` VARCHAR(20) NULL;
