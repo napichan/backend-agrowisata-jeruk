@@ -3,11 +3,14 @@ import dns from "node:dns";
 import nodemailer from "nodemailer";
 
 const RESEND_API_URL = "https://api.resend.com/emails";
+const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 const DEFAULT_FROM = "Agro Wisata Jeruk <onboarding@resend.dev>";
 
 export class ResendNotConfiguredError extends Error {
   constructor() {
-    super("RESEND_API_KEY belum dikonfigurasi.");
+    super(
+      "Layanan email OTP belum dikonfigurasi (isi BREVO_API_KEY, SMTP_USER/SMTP_PASS, atau RESEND_API_KEY).",
+    );
     this.name = "ResendNotConfiguredError";
   }
 }
@@ -178,6 +181,62 @@ export async function sendPasswordResetOtpEmail(input: {
   });
 }
 
+async function sendOtpViaBrevoHttp(input: {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}): Promise<{ id: string } | null> {
+  const apiKey = process.env.BREVO_API_KEY?.trim();
+  const senderEmail =
+    process.env.BREVO_SENDER_EMAIL?.trim() || process.env.SMTP_USER?.trim();
+
+  if (!apiKey || !senderEmail) {
+    return null;
+  }
+
+  const senderName =
+    process.env.BREVO_SENDER_NAME?.trim() || "Agro Wisata Jeruk";
+
+  let res: Response;
+  try {
+    res = await fetch(BREVO_API_URL, {
+      method: "POST",
+      headers: {
+        "api-key": apiKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        sender: { name: senderName, email: senderEmail },
+        to: [{ email: input.to }],
+        subject: input.subject,
+        htmlContent: input.html,
+        textContent: input.text,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (error) {
+    console.error("Gagal menghubungi Brevo HTTPS API:", error);
+    throw new ResendRequestError("Gagal menghubungi layanan email OTP (Brevo).", 502);
+  }
+
+  const payload = (await res.json().catch(() => null)) as
+    | { messageId?: string; message?: string; code?: string }
+    | null;
+
+  if (!res.ok) {
+    console.error(`Brevo menolak pengiriman email (${res.status}):`, payload);
+    throw new ResendRequestError(
+      payload?.message ||
+        "Gagal mengirim kode OTP melalui Brevo API. Pastikan BREVO_API_KEY dan BREVO_SENDER_EMAIL sudah terverifikasi.",
+      502,
+    );
+  }
+
+  return { id: payload?.messageId || "brevo-sent" };
+}
+
 async function sendOtpViaSmtp(input: {
   to: string;
   subject: string;
@@ -207,6 +266,9 @@ async function sendOtpViaSmtp(input: {
     host: resolvedHost,
     port,
     secure: port === 465,
+    connectionTimeout: 8_000,
+    greetingTimeout: 8_000,
+    socketTimeout: 12_000,
     tls: {
       servername: host,
     },
@@ -227,6 +289,30 @@ async function sendOtpViaSmtp(input: {
     return { id: info.messageId || "smtp-sent" };
   } catch (error) {
     console.error("Gagal mengirim email OTP melalui SMTP:", error);
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+
+    // Bila port SMTP diblokir cloud provider (mis. Railway Trial/Hobby) dan RESEND_API_KEY tersedia,
+    // lanjutkan fallback ke HTTPS API.
+    if (
+      (code === "ETIMEDOUT" || code === "ESOCKET" || code === "ECONNREFUSED") &&
+      process.env.RESEND_API_KEY?.trim()
+    ) {
+      console.warn(
+        "Port SMTP tidak terjangkau; beralih otomatis ke Resend HTTPS API.",
+      );
+      return null;
+    }
+
+    if (code === "ETIMEDOUT" || code === "ESOCKET" || code === "ECONNREFUSED") {
+      throw new ResendRequestError(
+        "Port SMTP diblokir oleh server hosting (mis. Railway Hobby/Trial). Gunakan BREVO_API_KEY atau RESEND_API_KEY (jalur HTTPS port 443).",
+        502,
+      );
+    }
+
     throw new ResendRequestError(
       "Gagal mengirim kode OTP melalui Gmail SMTP. Periksa SMTP_USER dan App Password.",
       502,
@@ -240,8 +326,14 @@ async function sendOtpViaResend(input: {
   html: string;
   text: string;
 }): Promise<{ id: string }> {
-  // Prioritaskan SMTP (mis. Gmail App Password) bila dikonfigurasi agar bebas
-  // mengirim ke email mana pun tanpa batasan sandbox domain Resend.
+  // 1. Prioritaskan Brevo HTTPS API (port 443) bila dikonfigurasi:
+  //    Kompatibel 100% dengan Railway Trial/Hobby & gratis ke semua email tanpa domain sendiri.
+  const brevoResult = await sendOtpViaBrevoHttp(input);
+  if (brevoResult) {
+    return brevoResult;
+  }
+
+  // 2. Gunakan Gmail SMTP bila dikonfigurasi (lokal / VPS / Railway Pro).
   const smtpResult = await sendOtpViaSmtp(input);
   if (smtpResult) {
     return smtpResult;

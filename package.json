@@ -4,10 +4,14 @@
   "description": "REST API Backend untuk Agro Wisata Petik Jeruk Selorejo (Web Admin & Aplikasi Mobile).",
   "main": "dist/server.js",
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "prisma generate && tsc",
     "start": "node dist/server.js",
+    "start:railway": "node scripts/railway-start.mjs",
     "typecheck": "tsc --noEmit",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "seed:admin": "tsx src/scripts/seed-admin.ts",

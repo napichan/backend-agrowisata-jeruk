@@ -9,8 +9,12 @@ import { registerRoutes } from "./routes/index.js";
 
 export const app = express();
 
-// Percayai reverse proxy (Nginx/Cloudflare) di produksi agar IP rate-limiter akurat.
-if (process.env.TRUST_PROXY === "true" || process.env.NODE_ENV === "production") {
+// Percayai reverse proxy (Railway/Nginx/Cloudflare) di produksi agar IP rate-limiter akurat.
+if (
+  process.env.TRUST_PROXY === "true" ||
+  process.env.NODE_ENV === "production" ||
+  Boolean(process.env.RAILWAY_ENVIRONMENT)
+) {
   app.set("trust proxy", 1);
 }
 
@@ -23,7 +27,9 @@ app.disable("x-powered-by");
 app.use(
   helmet({
     contentSecurityPolicy: false,
-    crossOriginResourcePolicy: { policy: "same-site" },
+    // Izinkan frontend beda domain (mis. Vercel -> Railway) memuat stream bukti pembayaran
+    // yang sudah dilindungi autentikasi token & CORS.
+    crossOriginResourcePolicy: { policy: "cross-origin" },
   }),
 );
 
