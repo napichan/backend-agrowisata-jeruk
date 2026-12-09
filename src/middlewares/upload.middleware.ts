@@ -5,7 +5,8 @@ import type { Request, Response, NextFunction } from "express";
 import multer from "multer";
 
 // Folder bukti transfer dari aplikasi mobile.
-// Disajikan publik lewat app.use("/uploads", express.static("uploads")).
+// Tidak disajikan publik; hanya bisa diambil admin lewat endpoint ber-token
+// GET /api/admin/payments/:id/proof.
 export const PAYMENT_PROOF_DIR = path.resolve("uploads", "payments");
 
 fs.mkdirSync(PAYMENT_PROOF_DIR, { recursive: true });

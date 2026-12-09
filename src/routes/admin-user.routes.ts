@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import {
+  deleteUser,
   getUserDetail,
   getUserStats,
   getUsers,
@@ -25,5 +26,8 @@ router.patch("/:id/status", authenticateToken, updateUserStatus);
 
 // Ubah data pengguna (nama, email, role)
 router.patch("/:id", authenticateToken, updateUser);
+
+// Hapus pengguna
+router.delete("/:id", authenticateToken, deleteUser);
 
 export default router;

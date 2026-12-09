@@ -1,27 +1,45 @@
 {
-  "name": "backend",
+  "name": "backend-agrowisata-jeruk",
   "version": "1.0.0",
-  "description": "",
+  "description": "REST API Backend untuk Agro Wisata Petik Jeruk Selorejo (Web Admin & Aplikasi Mobile).",
   "main": "dist/server.js",
+  "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "seed:admin": "tsx src/scripts/seed-admin.ts",
+    "seed:packages": "tsx src/scripts/seed-packages.ts",
+    "seed:chatbot": "tsx src/scripts/seed-chatbot.ts",
+    "check:db": "tsx src/scripts/test-prisma.ts",
+    "reset-admin": "node scripts/reset-admin-password.cjs",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate deploy"
   },
-  "keywords": [],
+  "keywords": [
+    "agrowisata",
+    "express",
+    "prisma",
+    "mysql",
+    "typescript"
+  ],
   "author": "",
   "license": "ISC",
-  "type": "module",
   "dependencies": {
     "@prisma/client": "^6.19.3",
     "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.11.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.5",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
-    "mysql2": "^3.24.5"
+    "mysql2": "^3.24.5",
+    "nodemailer": "^10.6.5"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
@@ -29,6 +47,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/multer": "^2.3.0",
     "@types/node": "^26.6.4",
+    "@types/nodemailer": "^8.0.2",
     "prisma": "^6.19.3",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"

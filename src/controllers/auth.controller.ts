@@ -1,12 +1,11 @@
 import type { Request, Response } from "express";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-import { randomUUID } from "node:crypto";
 
 import {
-  JWT_SECRET,
+  REMEMBER_TOKEN_TTL_SECONDS,
   TOKEN_TTL_SECONDS,
   hashToken,
+  signAccessToken,
 } from "../config/auth.config.js";
 import { createSession, revokeSession } from "../models/session.model.js";
 import {
@@ -18,6 +17,7 @@ import {
 export async function loginAdmin(req: Request, res: Response) {
   const email = String(req.body?.email ?? "").trim().toLowerCase();
   const password = String(req.body?.password ?? "");
+  const remember = Boolean(req.body?.remember);
 
   if (!email || !password) {
     return res.status(400).json({
@@ -40,15 +40,9 @@ export async function loginAdmin(req: Request, res: Response) {
       });
     }
 
-    const jti = randomUUID();
-
-    const token = jwt.sign({ jti }, JWT_SECRET, {
-      algorithm: "HS256",
-      subject: String(admin.id),
-      expiresIn: TOKEN_TTL_SECONDS,
-    });
-
-    const expiresAt = new Date(Date.now() + TOKEN_TTL_SECONDS * 1000);
+    const ttlSeconds = remember ? REMEMBER_TOKEN_TTL_SECONDS : TOKEN_TTL_SECONDS;
+    const token = signAccessToken(admin.id, ttlSeconds);
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
 
     await createSession("admin_sessions", admin.id, hashToken(token), expiresAt);
 
@@ -56,7 +50,7 @@ export async function loginAdmin(req: Request, res: Response) {
       message: "Login berhasil.",
       token_type: "Bearer",
       access_token: token,
-      expires_in: TOKEN_TTL_SECONDS,
+      expires_in: ttlSeconds,
       user: {
         id: admin.id,
         name: admin.name,

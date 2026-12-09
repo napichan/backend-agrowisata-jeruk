@@ -1,6 +1,6 @@
 import "dotenv/config";
 
-import { prisma } from "./config/database.js";
+import { prisma } from "../config/database.js";
 
 // Paket ini harus sama dengan pilihan jenis tiket di aplikasi mobile.
 // Baris lama dikenali lewat alias agar id-nya tetap dipakai booking lama.

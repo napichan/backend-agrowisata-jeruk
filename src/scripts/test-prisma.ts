@@ -1,4 +1,6 @@
-﻿import { prisma } from "./prisma.js";
+﻿import "dotenv/config";
+
+import { prisma } from "../config/database.js";
 
 async function main() {
   const [users, packages, bookings, payments] = await Promise.all([

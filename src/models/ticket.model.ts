@@ -227,7 +227,6 @@ function serializeTicketRow(row: TicketScanLookupRow) {
 export async function scanTicket(
   rawCode: string,
   adminId: number,
-  qrSecret: string,
 ): Promise<ScanTicketResult> {
   const connection = await db.getConnection();
 

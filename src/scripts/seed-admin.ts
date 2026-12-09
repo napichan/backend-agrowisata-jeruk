@@ -1,9 +1,7 @@
-
-import dotenv from "dotenv";
+import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { db } from "./db.js";
 
-dotenv.config();
+import { db } from "../config/database.js";
 
 async function seedAdmin() {
   const name = process.env.ADMIN_NAME;
@@ -22,11 +20,13 @@ async function seedAdmin() {
     const hashedPassword = await bcrypt.hash(password, 12);
 
     await db.execute(
-      `INSERT INTO users (name, email, password)
-       VALUES (?, ?, ?)
+      `INSERT INTO users (name, email, password, role, status)
+       VALUES (?, ?, ?, 'admin', 'active')
        ON DUPLICATE KEY UPDATE
          name = VALUES(name),
-         password = VALUES(password)`,
+         password = VALUES(password),
+         role = 'admin',
+         status = 'active'`,
       [name, email, hashedPassword],
     );
 

@@ -1,7 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { Request, Response } from "express";
 
+import { PAYMENT_PROOF_DIR } from "../middlewares/upload.middleware.js";
 import type { ManagedUserChanges } from "../models/admin-user.model.js";
 import {
+  deleteManagedUser,
   findManagedUserById,
   findManagedUserStatus,
   getManagedUserStats,
@@ -9,6 +13,10 @@ import {
   updateManagedUser,
   updateManagedUserStatus,
 } from "../models/admin-user.model.js";
+import {
+  deleteCloudinaryAsset,
+  isCloudinaryProofPath,
+} from "../services/cloudinary.service.js";
 
 // GET: Daftar pengguna dengan pencarian, filter status, dan pagination
 export async function getUsers(req: Request, res: Response) {
@@ -255,6 +263,63 @@ export async function updateUser(req: Request, res: Response) {
 
     return res.status(500).json({
       message: "Gagal memperbarui pengguna.",
+    });
+  }
+}
+
+// DELETE: Menghapus akun pengguna beserta data terkaitnya secara aman
+export async function deleteUser(req: Request, res: Response) {
+  try {
+    const userId = Number(req.params.id);
+    const actingAdminId = Number(res.locals.adminId);
+
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      return res.status(400).json({
+        message: "ID pengguna tidak valid.",
+      });
+    }
+
+    const result = await deleteManagedUser(userId, actingAdminId);
+
+    if (result.type === "self_delete") {
+      return res.status(409).json({
+        message: "Anda tidak dapat menghapus akun admin yang sedang digunakan.",
+      });
+    }
+
+    if (result.type === "last_admin") {
+      return res.status(409).json({
+        message: "Tidak dapat menghapus satu-satunya akun admin aktif.",
+      });
+    }
+
+    if (result.type === "not_found") {
+      return res.status(404).json({
+        message: "Pengguna tidak ditemukan.",
+      });
+    }
+
+    // Bersihkan berkas bukti pembayaran yang menempel pada booking pengguna tersebut.
+    for (const proofPath of result.proofPaths) {
+      if (isCloudinaryProofPath(proofPath)) {
+        await deleteCloudinaryAsset(proofPath);
+      } else {
+        const abs = path.resolve(proofPath);
+        const rel = path.relative(PAYMENT_PROOF_DIR, abs);
+        if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+          await fs.promises.unlink(abs).catch(() => {});
+        }
+      }
+    }
+
+    return res.json({
+      message: "Pengguna berhasil dihapus.",
+    });
+  } catch (error) {
+    console.error("Gagal menghapus pengguna:", error);
+
+    return res.status(500).json({
+      message: "Gagal menghapus pengguna.",
     });
   }
 }

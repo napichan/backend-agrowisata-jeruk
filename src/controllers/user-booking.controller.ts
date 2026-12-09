@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import type { Request, Response } from "express";
 
@@ -10,6 +11,12 @@ import {
   updateUserPaymentMethod,
   type UserBookingRow,
 } from "../models/booking.model.js";
+import { safeCreateUserNotification } from "../models/notification.model.js";
+import {
+  deleteCloudinaryAsset,
+  isCloudinaryConfigured,
+  uploadPaymentProofToCloudinary,
+} from "../services/cloudinary.service.js";
 
 const SESSIONS = ["08.00-10.00", "10.00-12.00", "12.00-14.00", "14.00-16.00"];
 
@@ -63,9 +70,8 @@ function serializeBooking(row: UserBookingRow) {
           amount: String(row.payment_amount ?? row.total_amount),
           status: row.payment_status,
           rejection_reason: row.payment_rejection_reason,
-          proof_url: row.payment_proof_path
-            ? `/${row.payment_proof_path.replace(/^\/+/, "")}`
-            : null,
+          has_proof: Boolean(row.payment_proof_path),
+          proof_url: null,
         }
       : null,
     ticket: row.ticket_id
@@ -193,6 +199,13 @@ export async function createBookingForUser(req: Request, res: Response) {
       });
     }
 
+    await safeCreateUserNotification({
+      userId,
+      type: "ticket",
+      title: `Pemesanan ${result.booking.booking_code} Dibuat`,
+      description: `Paket ${result.booking.package_name} untuk ${formatDateOnly(result.booking.visit_date)} menunggu pembayaran.`,
+    });
+
     return res.status(201).json({
       message: "Pemesanan berhasil dibuat. Silakan unggah bukti pembayaran.",
       data: serializeBooking(result.booking),
@@ -280,6 +293,13 @@ export async function cancelMyBooking(req: Request, res: Response) {
       });
     }
 
+    await safeCreateUserNotification({
+      userId,
+      type: "ticket",
+      title: "Pemesanan Dibatalkan",
+      description: "Pemesanan Anda berhasil dibatalkan sesuai permintaan.",
+    });
+
     return res.json({
       message: "Pemesanan berhasil dibatalkan.",
       data: { id: bookingId, status: "cancelled" },
@@ -356,6 +376,9 @@ export async function uploadMyPaymentProof(req: Request, res: Response) {
   const file = req.file;
 
   if (!Number.isSafeInteger(bookingId) || bookingId <= 0) {
+    if (file?.path) {
+      await fs.promises.unlink(file.path).catch(() => {});
+    }
     return res.status(400).json({ message: "ID pemesanan tidak valid." });
   }
 
@@ -370,13 +393,22 @@ export async function uploadMyPaymentProof(req: Request, res: Response) {
     .toLowerCase();
   const paymentMethod = PAYMENT_METHODS[methodKey] ?? PAYMENT_METHODS.transfer!;
 
-  // Disimpan relatif terhadap folder proyek agar bisa dibuka lewat /uploads.
-  const proofPath = path
+  let proofPath = path
     .relative(process.cwd(), file.path)
     .split(path.sep)
     .join("/");
+  let uploadedToCloudinary = false;
 
   try {
+    if (isCloudinaryConfigured()) {
+      const uploaded = await uploadPaymentProofToCloudinary(file.path, {
+        bookingId,
+        mimetype: file.mimetype,
+      });
+      proofPath = uploaded.proofPath;
+      uploadedToCloudinary = true;
+    }
+
     const result = await attachPaymentProof(
       userId,
       bookingId,
@@ -385,26 +417,41 @@ export async function uploadMyPaymentProof(req: Request, res: Response) {
     );
 
     if (result.type === "not_found") {
+      await fs.promises.unlink(file.path).catch(() => {});
+      if (uploadedToCloudinary) await deleteCloudinaryAsset(proofPath);
       return res.status(404).json({ message: "Pemesanan tidak ditemukan." });
     }
 
     if (result.type === "booking_cancelled") {
+      await fs.promises.unlink(file.path).catch(() => {});
+      if (uploadedToCloudinary) await deleteCloudinaryAsset(proofPath);
       return res.status(409).json({
         message: "Pemesanan sudah dibatalkan, bukti pembayaran tidak diterima.",
       });
     }
 
     if (result.type === "already_verified") {
+      await fs.promises.unlink(file.path).catch(() => {});
+      if (uploadedToCloudinary) await deleteCloudinaryAsset(proofPath);
       return res.status(409).json({
         message: "Pembayaran sudah diverifikasi, bukti tidak dapat diubah.",
       });
     }
+
+    await safeCreateUserNotification({
+      userId,
+      type: "payment",
+      title: "Bukti Pembayaran Diterima",
+      description: `Bukti pembayaran untuk kode ${result.booking.booking_code} sedang menunggu verifikasi admin.`,
+    });
 
     return res.json({
       message: "Bukti pembayaran berhasil diunggah. Menunggu verifikasi admin.",
       data: serializeBooking(result.booking),
     });
   } catch (error) {
+    await fs.promises.unlink(file.path).catch(() => {});
+    if (uploadedToCloudinary) await deleteCloudinaryAsset(proofPath);
     console.error("Gagal menyimpan bukti pembayaran pengguna:", error);
 
     return res.status(500).json({

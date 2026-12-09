@@ -41,6 +41,10 @@ type ExistingTicketRow = RowDataPacket & {
   status: string;
 };
 
+type PaymentProofRow = RowDataPacket & {
+  proof_path: string | null;
+};
+
 export type VerifyPaymentResult =
   | { type: "not_found" }
   | { type: "already_processed"; status: PaymentStatus }
@@ -107,6 +111,18 @@ export async function listPayments(
   const [payments] = await db.execute<AdminPaymentRow[]>(sql, params);
 
   return payments;
+}
+
+// Path berkas bukti transfer milik satu pembayaran (null jika tidak ada).
+export async function findPaymentProofPath(
+  paymentId: number,
+): Promise<string | null> {
+  const [rows] = await db.execute<PaymentProofRow[]>(
+    `SELECT proof_path FROM payments WHERE id = ? LIMIT 1`,
+    [paymentId],
+  );
+
+  return rows[0]?.proof_path ?? null;
 }
 
 // Verifikasi pembayaran, konfirmasi booking, dan buat tiket (sekali per booking).

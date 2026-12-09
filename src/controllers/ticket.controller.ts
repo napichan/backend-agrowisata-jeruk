@@ -110,11 +110,7 @@ export async function scanTicketHandler(req: Request, res: Response) {
   }
 
   try {
-    const result = await scanTicket(
-      code,
-      res.locals.adminId as number,
-      qrSecret,
-    );
+    const result = await scanTicket(code, res.locals.adminId as number);
 
     if (result.reason === "wrong_date") {
       return res.status(422).json({

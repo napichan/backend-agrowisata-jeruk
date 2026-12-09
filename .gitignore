@@ -1,11 +1,13 @@
-
+# Dependencies & build output
 node_modules/
 dist/
+
+# Environment variables
 .env
 .env.*
 !.env.example
 
-# File hasil kompilasi TypeScript
+# File hasil kompilasi TypeScript yang tidak sengaja masuk ke src/
 src/**/*.js
 src/**/*.d.ts
 src/**/*.js.map
@@ -17,11 +19,9 @@ src/**/*.d.ts.map
 /prisma.config.js.map
 /prisma.config.d.ts.map
 
-# File unggahan pengguna
+# File unggahan pengguna (tetap simpan .gitkeep)
 uploads/
-
-# File backup lokal
-src/**/*.before-auth-extraction
+!uploads/.gitkeep
 
 # Prisma generated
 /src/generated/prisma

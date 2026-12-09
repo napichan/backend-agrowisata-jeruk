@@ -90,6 +90,22 @@ model user_sessions {
   @@index([user_id])
 }
 
+model registration_otps {
+  id            Int       @id @default(autoincrement()) @db.UnsignedInt
+  email         String    @unique(map: "email") @db.VarChar(150)
+  name          String    @db.VarChar(100)
+  phone         String?   @db.VarChar(20)
+  password_hash String    @db.VarChar(255)
+  otp_hash      String    @db.Char(64)
+  attempts      Int       @default(0) @db.UnsignedInt
+  expires_at    DateTime  @db.DateTime(0)
+  last_sent_at  DateTime  @default(now()) @db.DateTime(0)
+  created_at    DateTime? @default(now()) @db.Timestamp(0)
+  updated_at    DateTime? @default(now()) @db.Timestamp(0)
+
+  @@index([expires_at])
+}
+
 model bookings {
   id            Int             @id @default(autoincrement()) @db.UnsignedInt
   booking_code  String          @unique(map: "booking_code") @db.VarChar(50)
@@ -187,6 +203,20 @@ model users {
   payments              payments[]
   ticket_scans          ticket_scans[]
   chatbot_conversations chatbot_conversations[]
+  user_notifications    user_notifications[]
+}
+
+model user_notifications {
+  id          Int                    @id @default(autoincrement()) @db.UnsignedInt
+  user_id     Int                    @db.UnsignedInt
+  type        user_notification_type @default(ticket)
+  title       String                 @db.VarChar(150)
+  description String                 @db.Text
+  is_read     Boolean                @default(false)
+  created_at  DateTime?              @default(now()) @db.Timestamp(0)
+  users       users                  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([user_id, created_at])
 }
 
 enum packages_status {
@@ -244,4 +274,11 @@ enum ticket_scan_result {
   invalid
   already_used
   cancelled
+}
+
+enum user_notification_type {
+  ticket
+  harvest
+  payment
+  voucher
 }

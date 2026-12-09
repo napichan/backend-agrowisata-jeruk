@@ -219,3 +219,104 @@ export async function updateManagedUser(
     [...params, userId],
   );
 }
+
+export type DeleteManagedUserResult =
+  | { type: "not_found" }
+  | { type: "self_delete" }
+  | { type: "last_admin" }
+  | { type: "deleted"; proofPaths: string[] };
+
+export async function deleteManagedUser(
+  targetUserId: number,
+  actingAdminId: number,
+): Promise<DeleteManagedUserResult> {
+  if (targetUserId === actingAdminId) {
+    return { type: "self_delete" };
+  }
+
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+
+    const [targetRows] = await connection.execute<
+      Array<
+        RowDataPacket & {
+          id: number;
+          email: string;
+          role: "admin" | "user";
+          status: "active" | "inactive" | "blocked";
+        }
+      >
+    >(
+      `SELECT id, email, role, status
+       FROM users
+       WHERE id = ?
+       LIMIT 1
+       FOR UPDATE`,
+      [targetUserId],
+    );
+
+    const target = targetRows[0];
+    if (!target) {
+      await connection.commit();
+      return { type: "not_found" };
+    }
+
+    if (target.role === "admin" && target.status === "active") {
+      const [adminCountRows] = await connection.execute<CountRow[]>(
+        `SELECT COUNT(*) AS total
+         FROM users
+         WHERE role = 'admin' AND status = 'active' AND id != ?`,
+        [targetUserId],
+      );
+      if (Number(adminCountRows[0]?.total ?? 0) === 0) {
+        await connection.commit();
+        return { type: "last_admin" };
+      }
+    }
+
+    const [proofRows] = await connection.execute<
+      Array<RowDataPacket & { proof_path: string }>
+    >(
+      `SELECT p.proof_path
+       FROM payments p
+       INNER JOIN bookings b ON b.id = p.booking_id
+       WHERE b.user_id = ? AND p.proof_path IS NOT NULL`,
+      [targetUserId],
+    );
+    const proofPaths = proofRows
+      .map((r) => r.proof_path)
+      .filter((p): p is string => Boolean(p && p.trim()));
+
+    // Hapus data turunan yang memakai ON DELETE RESTRICT sebelum menghapus users.
+    await connection.execute(
+      `DELETE p
+       FROM payments p
+       INNER JOIN bookings b ON b.id = p.booking_id
+       WHERE b.user_id = ?`,
+      [targetUserId],
+    );
+    await connection.execute(`DELETE FROM bookings WHERE user_id = ?`, [
+      targetUserId,
+    ]);
+    await connection.execute(
+      `DELETE FROM registration_otps WHERE email = ?`,
+      [target.email],
+    );
+    await connection
+      .execute(`DELETE FROM password_reset_otps WHERE user_id = ?`, [
+        targetUserId,
+      ])
+      .catch(() => {});
+
+    await connection.execute(`DELETE FROM users WHERE id = ?`, [targetUserId]);
+
+    await connection.commit();
+    return { type: "deleted", proofPaths };
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    throw error;
+  } finally {
+    connection.release();
+  }
+}

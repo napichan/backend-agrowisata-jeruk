@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import {
+  getPaymentProof,
   getPayments,
   rejectPaymentById,
   reopenPaymentById,
@@ -12,6 +13,9 @@ const router = Router();
 
 // Daftar pembayaran
 router.get("/", authenticateToken, getPayments);
+
+// Berkas bukti transfer (wajib token admin, tidak lagi publik)
+router.get("/:id/proof", authenticateToken, getPaymentProof);
 
 // Verifikasi pembayaran + buat tiket
 router.patch("/:id/verify", authenticateToken, verifyPaymentById);

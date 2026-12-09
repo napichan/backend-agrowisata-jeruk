@@ -1,8 +1,7 @@
-import dotenv from "dotenv";
+import "dotenv/config";
 import type { RowDataPacket } from "mysql2";
-import { db } from "./db.js";
 
-dotenv.config();
+import { db } from "../config/database.js";
 
 // Persona & batasan topik chatbot. Disimpan di database agar bisa diubah
 // tanpa mengubah kode, dan dipakai sebagai system prompt saat memanggil model AI.
